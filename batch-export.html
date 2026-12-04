@@ -1,0 +1,12 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>雷雕雙款原圖匯出</title><style>body{font:18px system-ui;max-width:760px;margin:40px auto;padding:20px}textarea{width:95%;height:120px;font:inherit}button,a{font:inherit;margin:12px 12px 12px 0;padding:12px}#state{white-space:pre-wrap}</style><h1>雷雕雙款原圖匯出</h1><p>使用目前後台登入，讀取指定訂單的 A／B 原始線稿。不確認選款、不生成圖片、不更改訂單。</p><p><a href="admin.html">訂單管理</a></p><label for="ids">訂單編號（逗號或空白分隔）</label><textarea id="ids"></textarea><button id="export">讀取雙款原圖</button><p id="state" role="status"></p><a id="save" hidden>下載雙款原圖資料</a><script src="config.js"></script><script>
+const ids=document.getElementById('ids'),btn=document.getElementById('export'),state=document.getElementById('state'),save=document.getElementById('save');let objectURL;
+btn.onclick=async()=>{btn.disabled=true;save.hidden=true;try{
+const list=[...new Set(ids.value.split(/[\s,，]+/).filter(Boolean))];if(!list.length||list.length>100||list.some(id=>!/^\d+$/.test(id)))throw Error('請輸入 1–100 個訂單編號');
+const key=sessionStorage.getItem('laser-admin-key');if(!key)throw Error('請先在同一分頁登入訂單管理，再回到此頁');
+const base=LASER_CONFIG.apiBase.replace(/\/$/,'');
+const request=async path=>{const r=await fetch(base+path,{headers:{Authorization:'Bearer '+key},cache:'no-store'});const d=await r.json();if(!r.ok||!d.success)throw Error(d.error||'讀取失敗');return d;};
+const metadata=await request('/api/admin/all-tasks?lightweight=true');const records=[];
+for(const id of list){state.textContent='讀取 '+id+'（'+records.length+'/'+list.length+'）';const t=metadata.tasks.find(t=>String(t.id)===id);if(!t)throw Error('找不到訂單 '+id);const images=await request('/api/admin/task-result-images/'+id);if(!images.resultImageA||!images.resultImageB)throw Error('訂單 '+id+' 尚未完成兩款');records.push({id,generationIdA:t.generationIdA,generationIdB:t.generationIdB,cleanupA:t.cleanupA||null,resultImageA:images.resultImageA,resultImageB:images.resultImageB});}
+if(objectURL)URL.revokeObjectURL(objectURL);objectURL=URL.createObjectURL(new Blob([JSON.stringify({exportedAt:new Date().toISOString(),records})],{type:'application/json'}));save.href=objectURL;save.download='laser-batch-originals.json';save.hidden=false;state.textContent='已備妥 '+records.length+' 筆、'+records.length*2+' 張原始線稿，請下載。';
+}catch(e){state.textContent=e.message;}finally{btn.disabled=false;}};
+</script></html>
