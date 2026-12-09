@@ -179,7 +179,7 @@ function paintProgress(value){progressValue=Math.max(progressValue,value);const 
 
 function showLoadingSlides(){
  const frame=document.createElement('div');frame.className='loading-slides';
- const img=new Image();img.src='assets/ciso/event.webp';img.alt='2026 台灣資安主管聯盟會員大會暨 CISO DAY';img.width=2048;img.height=1228;
+ const img=new Image();img.src='assets/ciso/title.webp';img.alt='2026 台灣資安主管聯盟會員大會暨 CISO DAY';img.width=652;img.height=223;
  frame.append(img);screen.append(frame);
 }
 
