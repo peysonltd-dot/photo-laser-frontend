@@ -6,3 +6,16 @@ body.ciso-event{background:linear-gradient(150deg,#f4f3c8 0%,#ceeaf5 35%,#85bcdf
 
 .name-keyboard input{width:100%;text-align:center;font-size:28px;background:white}.name-keys>div{display:flex;justify-content:center;gap:5px;margin:5px 0}.name-keys button{flex:1;padding:8px 2px;min-height:48px;font-size:24px;max-width:70px}.name-candidates,.name-controls{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:10px 0;align-items:center}.name-candidates button{padding:8px 13px;font-size:25px}.name-controls button{padding:8px 14px}.composition{min-height:26px;margin:8px}.checkout-colors{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-width:450px;margin:22px auto}.checkout-colors .cup-photo{max-height:140px}.ciso-event .number{font-size:clamp(22px,3vw,32px)}
 @media(max-width:480px){.name-keys button{font-size:20px;min-height:44px}.name-keys>div{gap:3px}.name-candidates button{padding:6px 10px}}
+
+/* Standard Taiwan Zhuyin arrangement with staggered rows and bottom spacebar. */
+.name-keys,.name-controls{max-width:850px;margin-left:auto;margin-right:auto}
+.name-keys{--key-gap:5px;--key-width:calc((100% - 12 * var(--key-gap))/13)}
+.name-keys>div{justify-content:flex-start;gap:var(--key-gap)}
+.name-keys button{flex:0 0 var(--key-width);max-width:none;min-width:0}
+.name-keys>div:nth-child(2){transform:translateX(3.85%)}
+.name-keys>div:nth-child(3){transform:translateX(5.77%)}
+.name-keys>div:nth-child(4){transform:translateX(9.62%)}
+.name-keys .name-delete{flex:1;font-size:16px;white-space:nowrap}
+.name-controls .name-space{flex:1;min-width:160px;min-height:52px}
+.name-controls button{min-height:48px}
+@media(max-width:600px){.name-keys{--key-gap:3px}.name-keys button{font-size:20px;padding:7px 0}.name-keys .name-delete{font-size:12px}.name-controls{gap:4px}.name-controls button{font-size:15px;padding:8px}.name-controls .name-space{min-width:110px}}
