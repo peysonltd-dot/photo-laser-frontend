@@ -47,7 +47,6 @@ function capture(video){if(!video.videoWidth)return;const c=document.createEleme
 async function submit(){if(busy)return;busy=true;screen.querySelectorAll('button').forEach(b=>b.disabled=true);msg('照片傳送中，請稍候…');try{const d=await api('/api/upload',{image:photo,requestId,entryMode,replaceTaskId:replacementTaskId});taskId=d.taskId;replacementTaskId=null;localStorage.setItem('laser-active-task',taskId);photo=null;waiting();}catch(e){msg('送出未確認，請確認網路後按「開始生成」重試。'+e.message,true);screen.querySelectorAll('button').forEach(b=>b.disabled=false);}finally{busy=false;}}
 function waiting(){
  heading('AI人像照片生成中');
- showLoadingSlides();
  const n=document.createElement('div');n.className='number';n.textContent='';n.hidden=true;screen.append(n);
  const stage=document.createElement('p');stage.id='generation-stage';stage.textContent='照片已送出，正在查詢進度';screen.insertBefore(stage,n);
  const bar=document.createElement('div');bar.id='generation-progress';bar.className='generation-progress';bar.setAttribute('role','progressbar');bar.setAttribute('aria-label','預估生成進度');bar.setAttribute('aria-valuemin','0');bar.setAttribute('aria-valuemax','100');const label=document.createElement('div');label.className='generation-percent';label.innerHTML='<span>預估進度</span><strong id="generation-percent">5%</strong>';screen.append(label,bar);progressValue=5;progressPhase='queued';paintProgress(5);progressTimer=setInterval(()=>{if(progressPhase==='failed'||progressPhase==='offline')return;const cap=progressPhase==='queued'?15:95;paintProgress(Math.min(cap,progressValue+Math.max(.1,(cap-progressValue)*.035)));},1000);
@@ -176,12 +175,6 @@ function startCaptureCountdown(video,trigger){
 function photoGuidance(){const p=document.createElement('p');p.textContent=frontMode==='upload'?'請上傳正面、臉部清晰的單人照片，避免多人合照，以免無法正確生成線稿。':frontMode==='both'?'請拍攝或上傳正面、臉部清晰的單人照片，避免多人合照，以免無法正確生成線稿。':'請拍攝正面、臉部清晰的單人照片，避免多人合照，以免無法正確生成線稿。';p.style.color='#133139';screen.append(p);}
 
 function paintProgress(value){progressValue=Math.max(progressValue,value);const bar=document.getElementById('generation-progress'),label=document.getElementById('generation-percent');if(!bar||!label)return;const rounded=Math.floor(progressValue);bar.style.setProperty('--progress',progressValue+'%');bar.setAttribute('aria-valuenow',String(rounded));label.textContent=rounded+'%';}
-
-function showLoadingSlides(){
- const frame=document.createElement('div');frame.className='loading-slides';
- const img=new Image();img.src='assets/ciso/title.webp';img.alt='2026 台灣資安主管聯盟會員大會暨 CISO DAY';img.width=652;img.height=223;
- frame.append(img);screen.append(frame);
-}
 
 async function startExperience(){if(busy)return;if(!deviceToken)return showCodeEntry();busy=true;try{await beginEventSession();}catch(e){if(e.status===401){deviceToken='';localStorage.removeItem(deviceKey);showCodeEntry();}msg(e.message,true);}finally{busy=false;}}
 async function beginEventSession(){await refreshInputMode();const d=await api('/api/event/session',{deviceToken});guestToken=d.token;guestCode=d.code;taskId=null;localStorage.setItem('laser-guest-token',guestToken);localStorage.setItem('laser-guest-code',guestCode);chooseEntry();}
