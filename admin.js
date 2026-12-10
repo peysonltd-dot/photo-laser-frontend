@@ -34,8 +34,33 @@ function initOrderSearch(){
  box.append(label,input,clear,note);$('status').before(box);
 }
 initOrderSearch();
-// Clear the former automatic-download preference, including other open tabs.
-try { localStorage.removeItem('laser-auto-composite-v1:'+API); } catch {}
+const autoDownload=LaserAutoDownload.create(localStorage,API);
+let autoDownloading=false;
+function autoEnabled(){try{return autoDownload.read().enabled;}catch{return false;}}
+function paintAutoDownload(){
+ try{const s=autoDownload.read();$('auto-download-status').textContent=s.enabled?'自動下載已開啟 · 請允許瀏覽器下載多個檔案'+(s.failed.length?' · '+s.failed.length+' 筆未完成，請手動下載':''):'自動下載已關閉，可至設定開啟';}
+ catch(e){$('auto-download-status').textContent=e.message;}
+}
+async function runAutoDownloads(){
+ if(autoDownloading||!key||!autoEnabled())return;autoDownloading=true;
+ try{
+  if(!navigator.locks){$('auto-download-status').textContent='此瀏覽器不支援自動下載防重複保護，請使用新版 Chrome 或 Edge；仍可手動下載';return;}
+  await navigator.locks.request('laser-auto-composite:'+API,{ifAvailable:true},async lock=>{
+   if(!lock)return;
+   while(key&&autoEnabled()){
+    const revision=orderRevision,t=autoDownload.next(tasks,revision);if(!t)break;
+    const result=await download(t.id,t.chosenDesign,revision,'png',true);
+    if(!result||result.status==='busy')break;
+    if(result.status==='cancelled'){autoDownload.mark(t.id,revision,true);break;}
+    autoDownload.mark(t.id,revision,result.status!=='triggered');
+   }
+  });
+  paintAutoDownload();
+ }catch(e){$('auto-download-status').textContent='自動下載暫停：'+e.message;}
+ finally{autoDownloading=false;}
+}
+paintAutoDownload();
+window.addEventListener('storage',e=>{if(e.key===autoDownload.key){paintAutoDownload();if(autoEnabled()&&key)load();}});
 
 $('width').value=localStorage.getItem('laser-download-width')||60;
 async function api(path,body,revision=orderRevision){const r=await fetch(API+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+key,'X-Laser-Order-Revision':revision,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json();if(r.status===401){logout();throw Error('請重新登入');}if(!r.ok||!d.success)throw Error(d.error||'操作失敗');if(path.startsWith('/api/admin/all-tasks'))d.orderRevision=r.headers.get('X-Laser-Order-Revision')||'initial';return d;}
@@ -57,10 +82,10 @@ function render(){if(editing)return;const found=filteredOrders();$('status').tex
  const remark=document.createElement('input');remark.placeholder='備註';remark.value=t.remark||'';remark.onfocus=()=>editing=true;remark.onblur=()=>editing=false;remark.onchange=async()=>{try{await api('/api/admin/update-meta/'+t.id,{remark:remark.value},rowRevision);t.remark=remark.value;}catch(e){$('status').textContent=e.message;}};
  ops.append(act,staffColors(t,rowRevision),select,remark);row.append(name,previews,ops);list.append(row);
  }if(!found.length){const empty=document.createElement('p');empty.textContent=orderSearch.trim()?'找不到符合的訂單，請確認姓名、編號或代碼，或清除搜尋。':'尚無訂單';list.append(empty);}$('more').hidden=found.length<=limit;}
-async function load(){if(polling||!key||document.hidden)return;clearTimeout(timer);polling=true;try{const [d,catalog]=await Promise.all([api('/api/admin/all-tasks?lightweight=true&view=workspace&since='+encodeURIComponent(summaryVersion)),api('/api/admin/colors')]);if(orderRevision!==d.orderRevision){orderRevision=d.orderRevision;editing=false;lastRender='';for(const url of thumbnailURLs.values())URL.revokeObjectURL(url);thumbnailURLs.clear();for(const controller of jobs.values())controller.abort();for(const file of files){URL.revokeObjectURL(file.url);file.row.remove();}files.length=0;}colors=catalog.colors;if(!d.unchanged)tasks=d.tasks.sort((a,b)=>Number(b.id)-Number(a.id));summaryVersion=d.version||'';render();}catch(e){$('status').textContent='同步失敗，稍後重試：'+e.message;}finally{polling=false;if(key&&!document.hidden)timer=setTimeout(load,5000);}}
-document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(!document.hidden&&key)load();});
+async function load(){if(polling||!key||(document.hidden&&!autoEnabled()))return;clearTimeout(timer);polling=true;try{const [d,catalog]=await Promise.all([api('/api/admin/all-tasks?lightweight=true&view=workspace&since='+encodeURIComponent(summaryVersion)),api('/api/admin/colors')]);if(orderRevision!==d.orderRevision){orderRevision=d.orderRevision;editing=false;lastRender='';for(const url of thumbnailURLs.values())URL.revokeObjectURL(url);thumbnailURLs.clear();for(const controller of jobs.values())controller.abort();for(const file of files){URL.revokeObjectURL(file.url);file.row.remove();}files.length=0;}colors=catalog.colors;if(!d.unchanged)tasks=d.tasks.sort((a,b)=>Number(b.id)-Number(a.id));summaryVersion=d.version||'';render();runAutoDownloads();}catch(e){$('status').textContent='同步失敗，稍後重試：'+e.message;}finally{polling=false;if(key&&(!document.hidden||autoEnabled()))timer=setTimeout(load,5000);}}
+document.addEventListener('visibilitychange',()=>{clearTimeout(timer);if(key&&(!document.hidden||autoEnabled()))load();});
 $('refresh').onclick=load;$('more').onclick=()=>{limit+=50;render();};
-async function download(id,design,revision=orderRevision,format=null){if(jobs.has(id))return;const width=format?87:Number($('width').value);if(!Number.isFinite(width)||width<20||width>200)throw Error('下載寬度須為 20–200 mm');const controller=new AbortController();jobs.set(id,controller);const row=document.createElement('p');row.textContent='#'+id+' 下載中… ';const cancel=btn('取消等待',()=>controller.abort());row.append(cancel);$('downloads').append(row);try{const r=await fetch(API+'/api/line-art/'+encodeURIComponent(id)+'?width='+width,{signal:controller.signal,headers:{Authorization:'Bearer '+key,'X-Laser-Order-Revision':revision}});if(!r.ok)throw Error('下載失敗，請重試');let blob=await r.blob();if(!blob.type.startsWith('image/'))throw Error('檔案格式錯誤');if(format){const {compose}=await import('./ciso-frame.js?v=20261209-1');blob=await compose(blob,format);}if(controller.signal.aborted||revision!==orderRevision)throw new DOMException('Cancelled','AbortError');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=format?`雷雕_${id}_${design}_CISO合成_60mm.${format}`:`雷雕_${id}_${design}_${width}mm_300dpi.png`;a.textContent='#'+id+' 儲存檔案';row.replaceChildren(a);files.push({url,row});while(files.length>10){const old=files.shift();URL.revokeObjectURL(old.url);old.row.remove();}a.click();return {status:'triggered'};}catch(e){row.textContent='#'+id+' '+(e.name==='AbortError'?'已取消，可重試':e.message);return {status:'failed'};}finally{jobs.delete(id);}}
+async function download(id,design,revision=orderRevision,format=null,automatic=false){if(jobs.has(id))return {status:'busy'};const width=format?87:Number($('width').value);if(!Number.isFinite(width)||width<20||width>200)throw Error('下載寬度須為 20–200 mm');const controller=new AbortController();jobs.set(id,controller);const row=document.createElement('p');row.textContent='#'+id+' 下載中… ';const cancel=btn('取消等待',()=>controller.abort());row.append(cancel);$('downloads').append(row);try{const r=await fetch(API+'/api/line-art/'+encodeURIComponent(id)+'?width='+width,{signal:controller.signal,headers:{Authorization:'Bearer '+key,'X-Laser-Order-Revision':revision}});if(!r.ok)throw Error('下載失敗，請重試');let blob=await r.blob();if(!blob.type.startsWith('image/'))throw Error('檔案格式錯誤');if(format){const {compose}=await import('./ciso-frame.js?v=20261209-1');blob=await compose(blob,format);}if(controller.signal.aborted||revision!==orderRevision||(automatic&&(!key||!autoEnabled())))throw new DOMException('Cancelled','AbortError');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=format?LaserAutoDownload.filename(id,tasks.find(t=>String(t.id)===String(id))?.customerName):`雷雕_${id}_${design}_${width}mm_300dpi.png`;a.textContent='#'+id+' 儲存檔案';row.replaceChildren(a);files.push({url,row});while(files.length>10){const old=files.shift();URL.revokeObjectURL(old.url);old.row.remove();}if(automatic)autoDownload.mark(id,revision);a.click();if(format&&!automatic&&autoEnabled())autoDownload.mark(id,revision);return {status:'triggered'};}catch(e){row.textContent='#'+id+' '+(e.name==='AbortError'?'已取消，可重試':e.message);return {status:e.name==='AbortError'?'cancelled':'failed'};}finally{jobs.delete(id);}}
 if(key){$('login').classList.add('hidden');$('work').classList.remove('hidden');load();}
 
 

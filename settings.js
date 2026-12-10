@@ -40,3 +40,19 @@ async function resetData(kind){
 }
 $('reset-codes').onclick=()=>resetData('codes');
 $('reset-orders').onclick=()=>resetData('orders');
+
+const autoDownload=LaserAutoDownload.create(localStorage,API);
+function paintAutoDownload(){try{const enabled=autoDownload.read().enabled;$('auto-composite').checked=enabled;$('auto-composite-status').textContent=enabled?'已開啟：新訂單將自動下載合成圖':'已關閉：使用訂單管理頁手動下載';}catch(e){$('auto-composite-status').textContent=e.message;}}
+paintAutoDownload();
+$('auto-composite').onchange=async()=>{
+ const checkbox=$('auto-composite');checkbox.disabled=true;
+ try{
+  if(checkbox.checked){
+   const r=await fetch(API+'/api/admin/all-tasks?lightweight=true&view=workspace',{headers:{Authorization:'Bearer '+key},cache:'no-store'});const d=await r.json();if(!r.ok||!d.success||!Array.isArray(d.tasks))throw Error('無法讀取目前訂單，請重新登入後再開啟');
+   autoDownload.enable(d.tasks,r.headers.get('X-Laser-Order-Revision')||'initial');
+  }else autoDownload.disable();
+  paintAutoDownload();notice('下載設定已儲存，請回到訂單管理頁');
+ }catch(e){paintAutoDownload();notice(e.message);}
+ finally{checkbox.disabled=false;}
+};
+window.addEventListener('storage',e=>{if(e.key===autoDownload.key)paintAutoDownload();});
