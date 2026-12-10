@@ -10,7 +10,7 @@ test('refresh and shared browser tabs reuse persisted state; off/on does not bac
 const data=new Map(),storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};const a=create(storage,'api');a.enable([],'r1');a.mark('001','r1');const b=create(storage,'api');assert.equal(b.next([order('001')],'r1'),undefined);b.disable();assert.equal(a.read().enabled,false);a.enable([order('001'),order('002')],'r1');assert.equal(a.next([order('002')],'r1'),undefined);
 });
 test('reset revision can download reused numbers; stale completion cannot mark new order',()=>{
-const c=fixture();c.enable([order('001')],'old');assert.equal(c.next([order('001')],'new').id,'001');c.mark('001','old');assert.equal(c.next([order('001')],'new').id,'001');c.mark('001','new');assert.equal(c.next([order('001')],'new'),undefined);
+const c=fixture();c.enable([order('001')],'old');assert.equal(c.next([order('001')],'new').id,'001');c.mark('001','old');assert.equal(c.next([order('001')],'new').id,'001');c.mark('001','new');assert.equal(c.next([order('001')],'old'),undefined);assert.equal(c.next([order('001')],'new'),undefined);
 });
 test('unconfirmed/cancelled/superseded/missing image never auto-download; failures require manual retry',()=>{
 for(const extra of [{status:'generating'},{chosenDesign:null},{hasResultImageA:false},{processStatus:'已取消'},{supersededBy:'new'}])assert.equal(!!ready(order('1',extra)),false);
