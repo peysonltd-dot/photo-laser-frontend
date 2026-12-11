@@ -15,8 +15,9 @@ $('bulk-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disab
 $('entry-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const camera=$('allow-camera').checked,upload=$('allow-upload').checked;if(!camera&&!upload)throw Error('請至少勾選「拍照」或「上傳照片」其中一項');await api('/api/admin/front-mode',{frontMode:camera&&upload?'both':upload?'upload':'camera'});notice('前台入口已儲存，從首頁開始的新體驗即會套用');}catch(e){notice(e.message);}finally{b.disabled=false;}};
 
 function paintResetState(){
- for(const kind of ['codes','orders']){
+ for(const kind of ['codes','orders','before']){
   const button=$('reset-'+kind),pending=resetState?.kind===kind;
+  if(kind==='before'){button.textContent=pending?'繼續清理舊單':'清理舊單，下一筆從 001';button.disabled=!!resetState&&!pending;continue;}
   button.textContent=pending?(kind==='codes'?'繼續清空白名單':'繼續重置訂單與序號'):(kind==='codes'?'一鍵清空白名單':'一鍵重置訂單與序號');
   button.disabled=!!resetState&&!pending;
   if(pending)$(kind+'-reset-status').textContent='上次操作尚未完成，前台已暫停。請按上方按鈕繼續完成重置。';
@@ -56,3 +57,16 @@ $('auto-composite').onchange=async()=>{
  finally{checkbox.disabled=false;}
 };
 window.addEventListener('storage',e=>{if(e.key===autoDownload.key)paintAutoDownload();});
+
+
+$('before-date').value=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+$('reset-before').onclick=async()=>{
+ const before=$('before-date').value+'T00:00:00+08:00';
+ if(prompt('永久刪除台灣時間 '+$('before-date').value+' 00:00 以前的訂單與圖片，保留之後訂單原單號。下一筆從 001 開始。無法復原，請輸入「清理舊單」確認：')!=='清理舊單')return;
+ const sk='laser-reset-before',saved=JSON.parse(sessionStorage.getItem(sk)||'null');
+ if(saved&&saved.before!==before){$('before-reset-status').textContent='請先使用原日期完成上次操作';return;}
+ const body=saved||{confirmation:'清理舊單',before,requestId:resetState?.kind==='before'?resetState.requestId:crypto.randomUUID()};
+ sessionStorage.setItem(sk,JSON.stringify(body));$('reset-before').disabled=true;
+ try{const d=await api('/api/admin/reset-before',body);sessionStorage.removeItem(sk);await load();$('before-reset-status').textContent='完成：刪除 '+d.deletedOrders+' 筆，保留 '+d.keptOrders+' 筆，下一筆從 001 開始。';}
+ catch(e){$('before-reset-status').textContent=e.message;}finally{paintResetState();}
+};
