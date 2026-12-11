@@ -179,17 +179,19 @@ function paintProgress(value){progressValue=Math.max(progressValue,value);const 
 async function startExperience(){if(busy)return;if(!deviceToken)return showCodeEntry();busy=true;try{await beginEventSession();}catch(e){if(e.status===401){deviceToken='';localStorage.removeItem(deviceKey);showCodeEntry();}msg(e.message,true);}finally{busy=false;}}
 async function beginEventSession(){await refreshInputMode();const d=await api('/api/event/session',{deviceToken});guestToken=d.token;guestCode=d.code;taskId=null;localStorage.setItem('laser-guest-token',guestToken);localStorage.setItem('laser-guest-code',guestCode);chooseEntry();}
 async function checkout(){
- heading('輸入姓名與選擇杯色');const version=waitVersion;let selectedColor=null,composing=false,keyboardReady=false;
+ let requireName=true;try{requireName=(await api('/api/config')).requireName!==false;}catch(e){msg('無法讀取設定，請再試一次',true);return;}
+ heading(requireName?'輸入姓名與選擇杯色':'選擇杯色');const version=waitVersion;let selectedColor=null,composing=false,keyboardReady=false;
  const nameHost=document.createElement('div');screen.append(nameHost);
  const colors=document.createElement('div');colors.className='color-grid checkout-colors';screen.append(colors);
  const send=button('確認送出',async()=>{
-  if(busy||!selectedColor||!customerName.trim()||composing)return;busy=true;send.disabled=true;screen.querySelectorAll('button').forEach(b=>b.disabled=true);
-  try{const d=await api('/api/finalize',{taskId,design:selectedDesign,customerName:customerName.trim(),colorId:selectedColor.id});if(version!==waitVersion)return;cupColorName=selectedColor.name;previewURL=designPreviews[selectedDesign];completed(d.downloadToken);}
+  if(busy||!selectedColor||(requireName&&!customerName.trim())||composing)return;busy=true;send.disabled=true;screen.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{const d=await api('/api/finalize',{taskId,design:selectedDesign,customerName:requireName?customerName.trim():'',colorId:selectedColor.id});if(version!==waitVersion)return;cupColorName=selectedColor.name;previewURL=designPreviews[selectedDesign];completed(d.downloadToken);}
   catch(e){if(version!==waitVersion)return;msg(e.message,true);screen.querySelectorAll('button').forEach(b=>b.disabled=false);await refreshColors();}
   finally{busy=false;if(version===waitVersion)valid();}
  },true);
- function valid(){send.disabled=busy||!keyboardReady||!selectedColor||!customerName.trim()||composing;}
+ function valid(){send.disabled=busy||!keyboardReady||!selectedColor||(requireName&&!customerName.trim())||composing;}
  async function refreshColors(){try{const d=await api('/api/colors');if(version!==waitVersion)return;colors.replaceChildren();selectedColor=null;for(const c of d.colors.filter(c=>['black','white'].includes(c.image))){const b=button('',()=>{selectedColor=c;colors.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));valid();});b.className='cup-choice';b.setAttribute('aria-pressed','false');b.disabled=!c.available;const img=new Image();img.src='assets/cups/'+c.image+'.webp';img.alt=c.name;img.className='cup-photo';const label=document.createElement('strong');label.textContent=c.name+(c.available?'':'（已售罄）');b.append(img,label);colors.append(b);}valid();}catch(e){msg(e.message,true);send.disabled=true;}}
  actions(send,button('返回選圖',()=>{if(!busy)review(Object.keys(designPreviews));}));send.disabled=true;
- try{await createNameKeyboard(nameHost,customerName,(value,pending)=>{customerName=value;composing=pending;valid();});keyboardReady=true;await refreshColors();}catch(e){if(version===waitVersion){msg(e.message,true);actions(button('重新載入鍵盤',checkout));}}
+ try{if(requireName)await createNameKeyboard(nameHost,customerName,(value,pending)=>{customerName=value;composing=pending;valid();});else{customerName='';nameHost.hidden=true;}keyboardReady=true;await refreshColors();}catch(e){if(version===waitVersion){msg(e.message,true);actions(button('重新載入鍵盤',checkout));}}
 }
+
